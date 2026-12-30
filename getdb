@@ -32,7 +32,10 @@ ALLSTAR_NODE_DB=/var/tmp/nodes.db
 # (Possible) Local copy of "asterisk node database" (NOTE: MIGHT NOT EXIST!)
 # TO-DO: IF FILE EXISTS - Stick a pipe ("|") character at the beginning of the line, 
 #        and "join" this with ALLSTAR_NODE_DB contents for a "more complete" list.
-ASTERISK_NODE_DB=/var/log/asterisk/astdb.txt
+# ASTERISK_NODE_DB=/var/log/asterisk/astdb.txt
+
+# 2026-12-29 Allmon2 has a script (/usr/local/sbin/astdb.php) that retrieves it and places it here -
+ASTERISK_NODE_DB=/srv/http/allmon2/astdb.txt
 
 
 tmp_file1="/var/tmp/blah1.out"
