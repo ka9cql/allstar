@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="refresh" content="11">
+    <title>AllStarLink Network Graph</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: white;
+        }
+        img {
+            display: block;
+            margin: auto;
+            max-width: 100%;
+            height: auto;
+        }
+    </style>
+</head>
+<body>
+    <img id="graph" alt="AllStarLink Network Graph">
+    <script>
+        document.getElementById("graph").src =
+            "bubbles.svg?t=" + Date.now();
+    </script>
+</body>
+</html>

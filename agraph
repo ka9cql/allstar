@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+#
+# Fetch the AllStarLink graph for a given node and render it as SVG.
+# Requires: curl, jq, graphviz (neato).
+# Usage: ./agraph
+
+SEED_NODE_NUMBER=""
+
+# This is the URL to the output (SVG) diagram
+outsvg="/srv/http/supermon/bubbles.svg"
+
+
+# Starting NODE number (usually is *YOUR* node number!) - unless you
+# override it on the command line!
+if [ $# -lt 1 ]
+then
+	SEED_NODE_NUMBER=`echo $NODE1`
+fi
+
+while [ $# -ge 1 ]
+do
+    SEED_NODE_NUMBER=$1
+    shift 1
+done
+
+##echo "DEBUG: SEED_NODE_NUMBER: [${SEED_NODE_NUMBER}]"
+##exit 2
+
+
+
+set -euo pipefail
+
+URL="https://api.allstarlink.org/v1/stats/${SEED_NODE_NUMBER}/graph"
+
+
+for cmd in curl jq neato; do
+    if ! command -v "$cmd" >/dev/null 2>&1; then
+        printf 'Error: required command not found: %s\n' "$cmd" >&2
+        exit 1
+    fi
+done
+
+# Render to a temporary file in the destination directory so a failed
+# download, JSON parse or Graphviz run cannot overwrite an existing SVG.
+TMP_SVG=/dev/shm/agraph.$$
+trap 'rm -f -- "$TMP_SVG"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+curl --fail --silent --show-error --location \
+     --connect-timeout 15 --max-time 60 "$URL" |
+jq -er '
+    # AllStarLink node numbers are nonempty, unsigned decimal integers.
+    # Accept either a JSON number or a string containing only digits.
+    def valid_node:
+        (.in_database == true)
+        and (.node != null)
+        and ((.node | type) == "number" or (.node | type) == "string")
+        and (.node | tostring | test("^[0-9]+$"));
+
+    # Quote DOT strings, including embedded quotes and backslashes.
+    def quoted: tostring | @json;
+
+    if (.nodes | type) != "array" or (.links | type) != "array" then
+        error("Expected AllStarLink JSON containing nodes and links arrays")
+    else . end
+
+    | (.root // "" | tostring) as $root_id
+    | [.nodes[] | select(valid_node)] as $nodes
+
+    # Links reference the API node IDs, not the displayed labels.
+    # Index only nodes that passed the filter.
+    | ($nodes | map({key: (.id | tostring), value: (.node | tostring)})
+              | from_entries) as $eligible
+
+    | "digraph AllStarLink {",
+      "    graph [mode=major, model=shortpath, overlap=false, sep=\"+12\", splines=true, pack=true, start=42, outputorder=edgesfirst];",
+      "    edge [len=2.4, headclip=true, tailclip=true];",
+      "    node [shape=box, style=\"rounded,filled\", fillcolor=white, penwidth=2, fontname=Helvetica, fontsize=14, fixedsize=false, margin=\"0.16,0.10\"];",
+
+      # Render every eligible node, including disconnected nodes.
+      ($nodes[] |
+          (.node | tostring) as $number |
+          (.callsign // "" | tostring | ascii_upcase) as $callsign |
+          (.location // "" | tostring) as $location |
+          ([$number, $callsign, $location]
+              | map(select(. != ""))
+              | join("\n")) as $node_label |
+          (if .keyed == true then "green" else "black" end) as $color |
+          ((.id | tostring) == $root_id) as $is_root |
+
+          # Browser font fallback can be wider than Graphviz font metrics.
+          # Reserve a conservative minimum width (in inches) using the
+          # longest label line, the font size and extra horizontal padding.
+          ($node_label | split("\n") | map(length) | max) as $longest |
+          (if $is_root then
+               ($longest * 20 * 0.70 + 32) / 72
+           else
+               ($longest * 14 * 0.66 + 24) / 72
+           end) as $min_width |
+          (if $is_root then
+               ", fontname=Helvetica, fillcolor=\"#D6ECFF\", fontsize=20, penwidth=3, margin=\"0.24,0.15\""
+           else
+               ""
+           end) as $root_style |
+          "    \($number | quoted) [label=\($node_label | quoted), color=\($color | quoted), width=\($min_width)\($root_style)];"
+      ),
+
+      # A directed link is included only when BOTH endpoints are eligible.
+      (.links[] |
+          (.source | tostring) as $source |
+          (.target | tostring) as $target |
+          select(($eligible | has($source)) and ($eligible | has($target))) |
+          "    \($eligible[$source] | quoted) -> \($eligible[$target] | quoted);"
+      ),
+
+      "}"
+' |
+# neato uses a spring/stress-minimization layout rather than ranks.
+neato -Tsvg > "$TMP_SVG"
+
+# Allow the web server to read the generated SVG.
+chmod 644 "$TMP_SVG"
+mv -f -- "$TMP_SVG" "${outsvg}"
+
