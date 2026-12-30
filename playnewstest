@@ -219,10 +219,10 @@ while [ "$PART" -le "$MAXPART" ]; do
          # Add Station break message with 1 second delay
          cat $TMPDIR/news.part$PART.ul $VOICEDIR/silence1.ul > $TMPDIR/news.ul  
          /usr/bin/asterisk -rx "rpt $MODE $NODE $TMPDIR/news"
-         # Break after every section, plus a 5 second delay to let the carrier drop
+         # Break after every section, plus a delay to let the carrier drop
          LENGTH=`soxi -D $TMPDIR/news.ul 2>/dev/null`
          DELAY=${LENGTH/.*} 
-         let "DELAY += 5"
+         let "DELAY += 10"
          sleep $DELAY
       else
          # Append end message with 2 second delay
